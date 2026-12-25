@@ -1,0 +1,9 @@
+static const uintptr_t OFF_PROCESS = 0x4d62d4;
+static const uintptr_t OFF_DO = 0x67efe8;
+static const uintptr_t OFF_STOP = 0x66ed3c;
+static const uintptr_t OFF_VTABLE = 0x83bb40;
+static const uintptr_t OFF_FINDVEH = 0x4efdec;
+static const uintptr_t OFF_GETPAD = 0x4db628;
+static const uintptr_t OFF_GAS = 0x4de358;
+static const uintptr_t OFF_GOT = 0x840198;
+static const unsigned char SIG_DO[16] = {0xff,0xc3,0x01,0xd1,0xe9,0x23,0x03,0x6d,0xf6,0x57,0x04,0xa9,0xf4,0x4f,0x05,0xa9};

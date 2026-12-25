@@ -196,7 +196,6 @@ static void flame(void *veh) {
             i ? -pos[0] : pos[0], pos[1] - back, pos[2], 0};
         void *fx = create(*(void **)(base + OFF_FXMAN), "gunflash", m, frame + 0x20, 0);
         if (!fx) { note("efek gagal dibuat", ""); return; }
-        ((void (*)(void *, unsigned char))(base + OFF_LOCAL))(fx, 1);
         ((void (*)(void *))(base + OFF_PLAYKILL))(fx);
     }
     note("api dibuat", "");

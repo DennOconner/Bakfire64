@@ -24,6 +24,9 @@ static const uintptr_t OFF_LOCAL = 0x4402c4;
 static const uintptr_t OFF_PLAYKILL = 0x43f1f8;
 static const uintptr_t OFF_MODELS = 0xb666e0;
 static const uintptr_t OFF_FXMAN = 0xa06380;
+static const uintptr_t OFF_CONST = 0x43f6d8;
+static const uintptr_t OFF_PLAY = 0x43f08c;
+static const uintptr_t OFF_KILL = 0x43f2f0;
 static const uintptr_t OFF_GOT = 0x840198;
 static const uintptr_t OFF_SIG = 0x67efe8;
 static const unsigned char SIG[16] = {0xff,0xc3,0x01,0xd1,0xe9,0x23,0x03,0x6d,0xf6,0x57,0x04,0xa9,0xf4,0x4f,0x05,0xa9};
@@ -32,7 +35,8 @@ static const unsigned char SIG[16] = {0xff,0xc3,0x01,0xd1,0xe9,0x23,0x03,0x6d,0x
 // ---- pengaturan ----
 static const long MIN_GAS_MS = 200;  // lama minimal gas ditekan
 static const int  GAS_ON     = 40;   // ambang gas (0-255)
-static const long GAP_MS     = 220;  // jeda antar letupan
+static const long FLAME_MS   = 250;  // lama api menyala
+static const long GAP_MS     = 350;  // jeda antar letupan
 
 static char dir[256];
 static uintptr_t base;
@@ -150,9 +154,25 @@ static bool isCar(void *v) {
     return v && *(uintptr_t *)v == base + OFF_VTABLE + 16;
 }
 
+static void *active[2];
+static long killAt;
+
+static void note(const char *text, const char *name) {
+    char path[300];
+    snprintf(path, sizeof path, "%s/status.txt", dir);
+    if (FILE *f = fopen(path, "w")) { fprintf(f, "%s %s\n", text, name); fclose(f); }
+}
+
+static void killFlame() {
+    for (int i = 0; i < 2; i++) {
+        if (active[i]) ((void (*)(void *))(base + OFF_KILL))(active[i]);
+        active[i] = nullptr;
+    }
+}
+
 // api: nama efek bisa diganti lewat efek.txt
 static void flame(void *veh) {
-    char name[64] = "gunflash", path[300];
+    char name[64] = "nitro", path[300];
     snprintf(path, sizeof path, "%s/efek.txt", dir);
     if (FILE *f = fopen(path, "r")) {
         char tmp[64] = {0};
@@ -163,20 +183,25 @@ static void flame(void *veh) {
     void **models = (void **)(base + OFF_MODELS);
     char *info = (char *)models[*(short *)(v + 0x32)];
     char *clump = *(char **)(v + 0x20);
-    if (!info || !clump) return;
+    if (!info || !clump) { note("data mobil kosong", name); return; }
     char *st = *(char **)(info + 0x90);
     char *frame = *(char **)(clump + 8);
-    if (!st || !frame) return;
+    if (!st || !frame) { note("data knalpot kosong", name); return; }
     float pos[3];
     memcpy(pos, st + 0x48, sizeof pos);
     bool dual = ((bool (*)(void *))(base + OFF_DUAL))(veh);
     auto create = (void *(*)(void *, const char *, float *, void *, unsigned char))(base + OFF_CREATE);
+    killFlame();
     for (int i = 0; i < (dual ? 2 : 1); i++) {
         float p[3] = {i ? -pos[0] : pos[0], pos[1], pos[2]};
         void *fx = create((void *)(base + OFF_FXMAN), name, p, frame + 0x20, 1);
-        if (!fx) { LOG("efek %s gagal dibuat", name); return; }
+        if (!fx) { note("efek gagal dibuat:", name); return; }
         ((void (*)(void *, unsigned char))(base + OFF_LOCAL))(fx, 1);
-        ((void (*)(void *))(base + OFF_PLAYKILL))(fx);
+        ((void (*)(void *, unsigned char, float))(base + OFF_CONST))(fx, 1, 1.0f);
+        ((void (*)(void *))(base + OFF_PLAY))(fx);
+        active[i] = fx;
+        killAt = nowMs() + FLAME_MS;
+        note("api dibuat:", name);
     }
 }
 
@@ -191,6 +216,7 @@ static void update() {
 
     void *veh = findVeh(-1, false);
     long now = nowMs();
+    if (killAt && (now >= killAt || veh != car)) { killFlame(); killAt = 0; }
     if (veh != car) { car = veh; pops = 0; gasSince = 0; }
     if (!isCar(veh)) return;
 
@@ -262,3 +288,4 @@ __attribute__((constructor)) static void init() {
     pthread_t t;
     if (!pthread_create(&t, nullptr, worker, nullptr)) pthread_detach(t);
 }
+

@@ -22,8 +22,8 @@ static const uintptr_t OFF_DUAL = 0x6aef7c;
 static const uintptr_t OFF_CREATE = 0x43e520;
 static const uintptr_t OFF_LOCAL = 0x4402c4;
 static const uintptr_t OFF_PLAYKILL = 0x43f1f8;
-static const uintptr_t OFF_MODELS = 0xb666e0;
-static const uintptr_t OFF_FXMAN = 0xa06380;
+static const uintptr_t OFF_MODELS = 0x850db8;  // penunjuk ke tabel model
+static const uintptr_t OFF_FXMAN = 0x84c078;   // penunjuk ke g_fxMan
 static const uintptr_t OFF_CONST = 0x43f6d8;
 static const uintptr_t OFF_PLAY = 0x43f08c;
 static const uintptr_t OFF_KILL = 0x43f2f0;
@@ -180,10 +180,15 @@ static void flame(void *veh) {
         fclose(f);
     }
     char *v = (char *)veh;
-    void **models = (void **)(base + OFF_MODELS);
+    void **models = *(void ***)(base + OFF_MODELS);
     char *info = (char *)models[*(short *)(v + 0x32)];
     char *clump = *(char **)(v + 0x20);
-    if (!info || !clump) { note("data mobil kosong", name); return; }
+    if (!info || !clump) {
+        char msg[64];
+        snprintf(msg, sizeof msg, "kosong: model=%d info=%d clump=%d", *(short *)(v + 0x32), !!info, !!clump);
+        note(msg, name);
+        return;
+    }
     char *st = *(char **)(info + 0x90);
     char *frame = *(char **)(clump + 8);
     if (!st || !frame) { note("data knalpot kosong", name); return; }
@@ -194,7 +199,7 @@ static void flame(void *veh) {
     killFlame();
     for (int i = 0; i < (dual ? 2 : 1); i++) {
         float p[3] = {i ? -pos[0] : pos[0], pos[1], pos[2]};
-        void *fx = create((void *)(base + OFF_FXMAN), name, p, frame + 0x20, 1);
+        void *fx = create(*(void **)(base + OFF_FXMAN), name, p, frame + 0x20, 1);
         if (!fx) { note("efek gagal dibuat:", name); return; }
         ((void (*)(void *, unsigned char))(base + OFF_LOCAL))(fx, 1);
         ((void (*)(void *, unsigned char, float))(base + OFF_CONST))(fx, 1, 1.0f);
@@ -288,4 +293,3 @@ __attribute__((constructor)) static void init() {
     pthread_t t;
     if (!pthread_create(&t, nullptr, worker, nullptr)) pthread_detach(t);
 }
-

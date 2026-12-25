@@ -19,7 +19,7 @@ static const uintptr_t OFF_FINDVEH = 0x4efdec;
 static const uintptr_t OFF_GETPAD = 0x4db628;
 static const uintptr_t OFF_GAS = 0x4de358;
 static const uintptr_t OFF_DUAL = 0x6aef7c;
-static const uintptr_t OFF_CREATE = 0x43e520;
+static const uintptr_t OFF_CREATE = 0x43e2f4;  // versi (nama, matriks, induk)
 static const uintptr_t OFF_LOCAL = 0x4402c4;
 static const uintptr_t OFF_PLAYKILL = 0x43f1f8;
 static const uintptr_t OFF_MODELS = 0x850db8;  // penunjuk ke tabel model
@@ -162,30 +162,44 @@ static void note(const char *text, const char *name) {
     if (FILE *f = fopen(path, "w")) { fprintf(f, "%s %s\n", text, name); fclose(f); }
 }
 
-// api: efek tembakan bawaan game (Fx_c::TriggerGunshot) di ujung knalpot
+// api: efek "gunflash" menempel di mobil, diputar 180 derajat menghadap belakang
 static void flame(void *veh) {
     char *v = (char *)veh;
     void **models = *(void ***)(base + OFF_MODELS);
     char *info = (char *)models[*(short *)(v + 0x32)];
-    float *m = *(float **)(v + 0x18);
-    if (!info || !m) { note("data mobil kosong", ""); return; }
+    char *clump = *(char **)(v + 0x20);
+    if (!info || !clump) { note("data mobil kosong", ""); return; }
     char *st = *(char **)(info + 0x90);
-    if (!st) { note("data knalpot kosong", ""); return; }
+    char *frame = *(char **)(clump + 8);
+    if (!st || !frame) { note("data knalpot kosong", ""); return; }
     float pos[3];
     memcpy(pos, st + 0x48, sizeof pos);
-    bool dual = ((bool (*)(void *))(base + OFF_DUAL))(veh);
-    auto shot = (void (*)(void *, void *, float *, float *, bool))(base + OFF_GUNSHOT);
-    void *fx = *(void **)(base + OFF_FX);
-    for (int i = 0; i < (dual ? 2 : 1); i++) {
-        float x = i ? -pos[0] : pos[0], world[3], dir[3];
-        for (int k = 0; k < 3; k++) {
-            // m: kanan = 0..2, depan = 4..6, atas = 8..10, posisi = 12..14
-            world[k] = m[12 + k] + m[k] * x + m[4 + k] * (pos[1] - 0.2f) + m[8 + k] * pos[2];
-            dir[k] = -m[4 + k];
-        }
-        shot(fx, nullptr, world, dir, true);
+
+    // jarak ke belakang bisa diatur lewat jarak.txt (negatif = lebih maju)
+    float back = 0.05f;
+    char path[300];
+    snprintf(path, sizeof path, "%s/jarak.txt", dir);
+    if (FILE *f = fopen(path, "r")) {
+        float t;
+        if (fscanf(f, "%f", &t) == 1 && t > -2.0f && t < 2.0f) back = t;
+        fclose(f);
     }
-    note("tembakan dipanggil", "");
+
+    bool dual = ((bool (*)(void *))(base + OFF_DUAL))(veh);
+    auto create = (void *(*)(void *, const char *, float *, void *, unsigned char))(base + OFF_CREATE);
+    for (int i = 0; i < (dual ? 2 : 1); i++) {
+        // RwMatrix: kanan, depan, atas, posisi (masing-masing 3 float + 1 pad)
+        alignas(16) float m[16] = {
+            -1, 0, 0, 0,
+            0, -1, 0, 0,
+            0, 0, 1, 0,
+            i ? -pos[0] : pos[0], pos[1] - back, pos[2], 0};
+        void *fx = create(*(void **)(base + OFF_FXMAN), "gunflash", m, frame + 0x20, 0);
+        if (!fx) { note("efek gagal dibuat", ""); return; }
+        ((void (*)(void *, unsigned char))(base + OFF_LOCAL))(fx, 1);
+        ((void (*)(void *))(base + OFF_PLAYKILL))(fx);
+    }
+    note("api dibuat", "");
 }
 
 static void update() {

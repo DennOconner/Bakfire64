@@ -180,8 +180,8 @@ static void flame(void *veh) {
         float x = i ? -pos[0] : pos[0], world[3], dir[3];
         for (int k = 0; k < 3; k++) {
             // m: kanan = 0..2, depan = 4..6, atas = 8..10, posisi = 12..14
-            world[k] = m[12 + k] + m[k] * x + m[4 + k] * (pos[1] - 0.35f) + m[8 + k] * pos[2];
-            dir[k] = -m[4 + k];
+            world[k] = m[12 + k] + m[k] * x + m[4 + k] * (pos[1] - 0.6f) + m[8 + k] * pos[2];
+            dir[k] = m[4 + k];
         }
         shot(fx, veh, world, dir, true);
     }
